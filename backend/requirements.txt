@@ -5,8 +5,9 @@ pydantic
 pydantic-settings
 python-dotenv
 python-multipart
-mcp
+mcp<2
 google-genai
 httpx
+email-validator
 pytest
 pytest-asyncio
