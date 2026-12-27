@@ -1,7 +1,11 @@
 
 import { useEffect, useState } from "react";
 
-const API = "http://127.0.0.1:8000";
+// Deployed backend URL. Can be overridden using VITE_API_URL in Vercel.
+const API = (
+  import.meta.env.VITE_API_URL ||
+  "https://twiggy-genie-zs07.onrender.com"
+).replace(/\/$/, "");
 
 function normalizeToken(value) {
   return String(value || "")
@@ -16,6 +20,7 @@ export default function App() {
   );
   const [tokenInput, setTokenInput] = useState("");
   const [input, setInput] = useState("");
+
   const [messages, setMessages] = useState([
     {
       role: "assistant",
@@ -38,7 +43,11 @@ export default function App() {
   function trace(tool, detail) {
     setToolTrace(previous => [
       ...previous,
-      { tool, detail, time: new Date().toLocaleTimeString() }
+      {
+        tool,
+        detail,
+        time: new Date().toLocaleTimeString()
+      }
     ]);
   }
 
@@ -47,7 +56,9 @@ export default function App() {
 
     const headers = {
       Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.body
+        ? { "Content-Type": "application/json" }
+        : {}),
       ...(cleanToken
         ? { Authorization: `Bearer ${cleanToken}` }
         : {}),
@@ -98,7 +109,10 @@ export default function App() {
     setCart(null);
     setConfirmation(null);
     setNotice("Token saved. Checking account connection...");
-    addMessage("assistant", "Token saved. Checking your Twiggy account.");
+    addMessage(
+      "assistant",
+      "Token saved. Checking your Twiggy account."
+    );
   }
 
   function disconnectAccount() {
@@ -108,7 +122,10 @@ export default function App() {
     setCart(null);
     setConfirmation(null);
     setNotice("Account disconnected.");
-    addMessage("assistant", "Your account has been disconnected.");
+    addMessage(
+      "assistant",
+      "Your account has been disconnected."
+    );
   }
 
   async function refreshCart() {
@@ -119,8 +136,10 @@ export default function App() {
 
     try {
       trace("get_cart", "GET /api/cart");
+
       const data = await apiRequest("/api/cart");
       setCart(data);
+
       return data;
     } catch (error) {
       setNotice(error.message);
@@ -129,7 +148,10 @@ export default function App() {
   }
 
   async function searchRestaurants(city = "Hyderabad") {
-    trace("search_restaurants", `GET /api/restaurants?city=${city}`);
+    trace(
+      "search_restaurants",
+      `GET /api/restaurants?city=${city}`
+    );
 
     const data = await apiRequest(
       `/api/restaurants?city=${encodeURIComponent(city.trim())}`
@@ -137,11 +159,15 @@ export default function App() {
 
     const list = Array.isArray(data) ? data : [];
     setRestaurants(list);
+
     return list;
   }
 
   async function loadMenu(restaurant) {
-    trace("get_menu", `GET /api/restaurants/${restaurant.id}/menu`);
+    trace(
+      "get_menu",
+      `GET /api/restaurants/${restaurant.id}/menu`
+    );
 
     const data = await apiRequest(
       `/api/restaurants/${encodeURIComponent(restaurant.id)}/menu`
@@ -149,6 +175,7 @@ export default function App() {
 
     const list = Array.isArray(data) ? data : [];
     setDishes(list);
+
     return list;
   }
 
@@ -156,12 +183,17 @@ export default function App() {
     const list = await searchRestaurants(city);
 
     if (!list.length) {
-      addMessage("assistant", `I couldn't find restaurants in ${city}.`);
+      addMessage(
+        "assistant",
+        `I couldn't find restaurants in ${city}.`
+      );
       return;
     }
 
     const result = list.map(r =>
-      `• ${r.name} | ${r.cuisine} | Rating ${r.rating} | ${r.is_open ? "Open" : "Closed"} | ID: ${r.id}`
+      `• ${r.name} | ${r.cuisine} | Rating ${r.rating} | ${
+        r.is_open ? "Open" : "Closed"
+      } | ID: ${r.id}`
     ).join("\n");
 
     addMessage(
@@ -176,18 +208,26 @@ export default function App() {
       : await searchRestaurants("Hyderabad");
 
     const restaurant = list.find(
-      r => r.id.toLowerCase() === restaurantId.toLowerCase()
+      r =>
+        String(r.id).toLowerCase() ===
+        restaurantId.toLowerCase()
     );
 
     if (!restaurant) {
-      addMessage("assistant", `Restaurant ${restaurantId} not found.`);
+      addMessage(
+        "assistant",
+        `Restaurant ${restaurantId} not found.`
+      );
       return;
     }
 
     const menu = await loadMenu(restaurant);
 
     if (!menu.length) {
-      addMessage("assistant", `No dishes found at ${restaurant.name}.`);
+      addMessage(
+        "assistant",
+        `No dishes found at ${restaurant.name}.`
+      );
       return;
     }
 
@@ -201,7 +241,10 @@ export default function App() {
     );
   }
 
-  async function findVegetarianDishes(budget = 500, avoidPeanuts = true) {
+  async function findVegetarianDishes(
+    budget = 500,
+    avoidPeanuts = true
+  ) {
     const list = await searchRestaurants("Hyderabad");
     const matches = [];
 
@@ -214,14 +257,16 @@ export default function App() {
         const vegetarian =
           String(dish.veg_type || "").toLowerCase() === "veg";
 
-        const withinBudget = Number(dish.price) <= budget;
+        const withinBudget =
+          Number(dish.price) <= budget;
 
         const noPeanuts =
           !avoidPeanuts ||
           (
             Array.isArray(dish.allergens) &&
             !dish.allergens.some(a =>
-              String(a).toLowerCase()
+              String(a)
+                .toLowerCase()
                 .replace(/[_\s-]/g, "")
                 .includes("peanut")
             )
@@ -255,14 +300,19 @@ export default function App() {
     addMessage(
       "assistant",
       `Vegetarian dishes under ₹${budget}${
-        avoidPeanuts ? " with no peanut allergen listed" : ""
+        avoidPeanuts
+          ? " with no peanut allergen listed"
+          : ""
       }:\n\n${result}\n\nAdd a dish by typing: add D0076 to cart.\n\nIf you have a peanut allergy, verify ingredients and cross-contact with the restaurant.`
     );
   }
 
   async function addDishToCart(dishId) {
     if (!token) {
-      addMessage("assistant", "Please connect your Twiggy account first.");
+      addMessage(
+        "assistant",
+        "Please connect your Twiggy account first."
+      );
       return;
     }
 
@@ -276,14 +326,21 @@ export default function App() {
       })
     });
 
-    addMessage("assistant", `Dish ${dishId} was added to your cart.`);
+    addMessage(
+      "assistant",
+      `Dish ${dishId} was added to your cart.`
+    );
+
     await refreshCart();
   }
 
   async function removeDish(dishId) {
     if (!token) return;
 
-    trace("remove_from_cart", `DELETE /api/cart/items/${dishId}`);
+    trace(
+      "remove_from_cart",
+      `DELETE /api/cart/items/${dishId}`
+    );
 
     await apiRequest(
       `/api/cart/items/${encodeURIComponent(dishId)}`,
@@ -311,7 +368,11 @@ export default function App() {
 
     addMessage(
       "assistant",
-      `Order preview created.\n\n${data.message || "Please review your order."}\nConfirmation ID: ${data.confirmation_id || "Not returned"}\n\nNo order has been placed yet.`
+      `Order preview created.\n\n${
+        data.message || "Please review your order."
+      }\nConfirmation ID: ${
+        data.confirmation_id || "Not returned"
+      }\n\nNo order has been placed yet.`
     );
   }
 
@@ -327,7 +388,7 @@ export default function App() {
       method: "POST",
       body: JSON.stringify({
         confirmation_id: confirmation.confirmation_id,
-        extra_confirmation: false
+        extra_confirmation: true
       })
     });
 
@@ -335,7 +396,9 @@ export default function App() {
 
     addMessage(
       "assistant",
-      `Order response:\n${data.message || "Order request completed."}\n\n${JSON.stringify(data, null, 2)}`
+      `Order response:\n${
+        data.message || "Order request completed."
+      }\n\n${JSON.stringify(data, null, 2)}`
     );
 
     await refreshCart();
@@ -343,6 +406,7 @@ export default function App() {
 
   async function sendMessage() {
     const message = input.trim();
+
     if (!message || loading) return;
 
     setInput("");
@@ -357,7 +421,9 @@ export default function App() {
         /(?:in|around|near)\s+([a-zA-Z ]+?)(?:\s+under|\s+with|\s+without|$)/i
       );
 
-      const city = cityMatch ? cityMatch[1].trim() : "Hyderabad";
+      const city = cityMatch
+        ? cityMatch[1].trim()
+        : "Hyderabad";
 
       if (lower.includes("restaurant")) {
         await showRestaurants(city);
@@ -365,7 +431,10 @@ export default function App() {
         lower.match(/menu\s+(r\d+)/i) ||
         lower.match(/dishes\s+(r\d+)/i)
       ) {
-        const match = lower.match(/(?:menu|dishes)\s+(r\d+)/i);
+        const match = lower.match(
+          /(?:menu|dishes)\s+(r\d+)/i
+        );
+
         await showRestaurantMenu(match[1].toUpperCase());
       } else if (
         lower.includes("vegetarian") ||
@@ -376,14 +445,18 @@ export default function App() {
           /(?:under|below|within)\s*₹?\s*(\d+)/
         );
 
-        const budget = budgetMatch ? Number(budgetMatch[1]) : 500;
+        const budget = budgetMatch
+          ? Number(budgetMatch[1])
+          : 500;
 
         await findVegetarianDishes(
           budget,
           lower.includes("peanut")
         );
       } else if (
-        lower.match(/add\s+(?:dish\s+)?([a-z0-9_-]+)\s+to\s+(?:my\s+)?cart/i)
+        lower.match(
+          /add\s+(?:dish\s+)?([a-z0-9_-]+)\s+to\s+(?:my\s+)?cart/i
+        )
       ) {
         const match = lower.match(
           /add\s+(?:dish\s+)?([a-z0-9_-]+)\s+to\s+(?:my\s+)?cart/i
@@ -396,7 +469,10 @@ export default function App() {
         lower.includes("my cart")
       ) {
         await refreshCart();
-        addMessage("assistant", "Your cart has been refreshed.");
+        addMessage(
+          "assistant",
+          "Your cart has been refreshed."
+        );
       } else if (
         lower.includes("preview order") ||
         lower.includes("checkout") ||
@@ -415,7 +491,11 @@ export default function App() {
         );
       }
     } catch (error) {
-      addMessage("assistant", `Something went wrong: ${error.message}`);
+      addMessage(
+        "assistant",
+        `Something went wrong: ${error.message}`
+      );
+
       setNotice(error.message);
     } finally {
       setLoading(false);
@@ -442,8 +522,11 @@ export default function App() {
       <header style={styles.header}>
         <div>
           <h1 style={styles.logo}>🍽️ Twiggy Genie</h1>
-          <p style={styles.subtitle}>Your AI-powered food ordering assistant</p>
+          <p style={styles.subtitle}>
+            Your AI-powered food ordering assistant
+          </p>
         </div>
+
         <span style={styles.status}>
           {token ? "● Account connected" : "○ Not connected"}
         </span>
@@ -468,14 +551,21 @@ export default function App() {
                 }}
               >
                 <strong>
-                  {message.role === "user" ? "You" : "Twiggy Genie"}
+                  {message.role === "user"
+                    ? "You"
+                    : "Twiggy Genie"}
                 </strong>
-                <p style={styles.messageText}>{message.text}</p>
+
+                <p style={styles.messageText}>
+                  {message.text}
+                </p>
               </div>
             ))}
 
             {loading && (
-              <div style={styles.botMessage}>Twiggy Genie is thinking...</div>
+              <div style={styles.botMessage}>
+                Twiggy Genie is thinking...
+              </div>
             )}
           </div>
 
@@ -489,6 +579,7 @@ export default function App() {
               }}
               placeholder="Ask Twiggy Genie..."
             />
+
             <button
               style={styles.primaryButton}
               onClick={sendMessage}
@@ -502,6 +593,7 @@ export default function App() {
         <aside style={styles.sidePanel}>
           <section style={styles.card}>
             <h2>🔐 Connect Account</h2>
+
             <input
               style={styles.fullInput}
               type="password"
@@ -530,7 +622,11 @@ export default function App() {
           <section style={styles.card}>
             <div style={styles.row}>
               <h2>🛒 Live Cart</h2>
-              <button style={styles.smallButton} onClick={refreshCart}>
+
+              <button
+                style={styles.smallButton}
+                onClick={() => refreshCart().catch(() => {})}
+              >
                 Refresh
               </button>
             </div>
@@ -545,17 +641,27 @@ export default function App() {
                 const dishId = item.dish_id || dish.id;
 
                 return (
-                  <div style={styles.cartItem} key={dishId || index}>
+                  <div
+                    style={styles.cartItem}
+                    key={dishId || index}
+                  >
                     <div>
                       <strong>{dish.name || dishId}</strong>
                       <p>Quantity: {item.quantity || 1}</p>
-                      {dish.price !== undefined && <p>₹{dish.price}</p>}
+
+                      {dish.price !== undefined && (
+                        <p>₹{dish.price}</p>
+                      )}
                     </div>
 
                     {dishId && (
                       <button
                         style={styles.removeButton}
-                        onClick={() => removeDish(dishId)}
+                        onClick={() =>
+                          removeDish(dishId).catch(error =>
+                            setNotice(error.message)
+                          )
+                        }
                       >
                         Remove
                       </button>
@@ -567,8 +673,12 @@ export default function App() {
 
             <button
               style={styles.primaryButton}
-              onClick={previewOrder}
-              disabled={!token}
+              onClick={() =>
+                previewOrder().catch(error =>
+                  setNotice(error.message)
+                )
+              }
+              disabled={!token || loading}
             >
               Preview Order
             </button>
@@ -577,9 +687,27 @@ export default function App() {
           {confirmation?.confirmation_id && (
             <section style={styles.card}>
               <h2>📦 Order Confirmation</h2>
+
               <p>{confirmation.message}</p>
-              <p style={styles.idText}>{confirmation.confirmation_id}</p>
-              <button style={styles.primaryButton} onClick={placeOrder}>
+
+              <p style={styles.idText}>
+                {confirmation.confirmation_id}
+              </p>
+
+              <p>
+                Review your order before confirming. Clicking below
+                sends the order confirmation request.
+              </p>
+
+              <button
+                style={styles.primaryButton}
+                onClick={() =>
+                  placeOrder().catch(error =>
+                    setNotice(error.message)
+                  )
+                }
+                disabled={loading}
+              >
                 Confirm and Place Order
               </button>
             </section>
@@ -587,11 +715,15 @@ export default function App() {
 
           <section style={styles.card}>
             <h2>🔧 Tool Activity</h2>
+
             {toolTrace.length === 0 ? (
               <p>Tool calls will appear here.</p>
             ) : (
               toolTrace.slice(-8).reverse().map((item, index) => (
-                <div style={styles.traceItem} key={index}>
+                <div
+                  style={styles.traceItem}
+                  key={`${item.tool}-${index}`}
+                >
                   <strong>{item.tool}</strong>
                   <p>{item.detail}</p>
                   <small>{item.time}</small>
@@ -602,18 +734,31 @@ export default function App() {
 
           <section style={styles.card}>
             <h2>🍴 Restaurants Found</h2>
+
             {restaurants.length === 0 ? (
               <p>Search restaurants to see results.</p>
             ) : (
               restaurants.map(restaurant => (
-                <div style={styles.restaurantItem} key={restaurant.id}>
+                <div
+                  style={styles.restaurantItem}
+                  key={restaurant.id}
+                >
                   <strong>{restaurant.name}</strong>
-                  <p>{restaurant.cuisine} · ⭐ {restaurant.rating}</p>
-                  <p>{restaurant.is_open ? "Open" : "Closed"}</p>
+
+                  <p>
+                    {restaurant.cuisine} · ⭐ {restaurant.rating}
+                  </p>
+
+                  <p>
+                    {restaurant.is_open ? "Open" : "Closed"}
+                  </p>
+
                   <button
                     style={styles.smallButton}
+                    disabled={loading}
                     onClick={async () => {
                       setLoading(true);
+
                       try {
                         await showRestaurantMenu(restaurant.id);
                       } catch (error) {
@@ -635,8 +780,11 @@ export default function App() {
 
       {notice && (
         <div style={styles.notice}>
-          {notice}
-          <button onClick={() => setNotice("")}>✕</button>
+          <span>{notice}</span>
+
+          <button onClick={() => setNotice("")}>
+            ✕
+          </button>
         </div>
       )}
     </div>
@@ -656,17 +804,29 @@ const styles = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
+    gap: "10px",
     boxShadow: "0 2px 12px #00000010"
   },
-  logo: { margin: 0, color: "#6638c5", fontSize: "27px" },
-  subtitle: { margin: "5px 0 0", color: "#777" },
-  status: { color: "#26945b", fontWeight: "bold" },
+  logo: {
+    margin: 0,
+    color: "#6638c5",
+    fontSize: "27px"
+  },
+  subtitle: {
+    margin: "5px 0 0",
+    color: "#777"
+  },
+  status: {
+    color: "#26945b",
+    fontWeight: "bold"
+  },
   layout: {
     maxWidth: "1400px",
     margin: "25px auto",
     padding: "0 18px",
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1.5fr) minmax(300px, 1fr)",
+    gridTemplateColumns: "minmax(0, 1.5fr) minmax(280px, 1fr)",
     gap: "20px"
   },
   chatPanel: {
@@ -685,7 +845,12 @@ const styles = {
     justifyContent: "space-between",
     alignItems: "center"
   },
-  messages: { padding: "20px", flex: 1, overflowY: "auto", maxHeight: "570px" },
+  messages: {
+    padding: "20px",
+    flex: 1,
+    overflowY: "auto",
+    maxHeight: "570px"
+  },
   message: {
     padding: "13px 16px",
     borderRadius: "12px",
@@ -694,9 +859,18 @@ const styles = {
     whiteSpace: "pre-wrap",
     lineHeight: 1.5
   },
-  userMessage: { background: "#eee8ff", marginLeft: "auto" },
-  botMessage: { background: "#f1f3f8", marginRight: "auto" },
-  messageText: { marginBottom: 0, overflowWrap: "anywhere" },
+  userMessage: {
+    background: "#eee8ff",
+    marginLeft: "auto"
+  },
+  botMessage: {
+    background: "#f1f3f8",
+    marginRight: "auto"
+  },
+  messageText: {
+    marginBottom: 0,
+    overflowWrap: "anywhere"
+  },
   inputArea: {
     padding: "15px",
     borderTop: "1px solid #eee",
@@ -711,7 +885,11 @@ const styles = {
     borderRadius: "8px",
     fontSize: "15px"
   },
-  sidePanel: { display: "flex", flexDirection: "column", gap: "15px" },
+  sidePanel: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "15px"
+  },
   card: {
     background: "#fff",
     borderRadius: "12px",
@@ -762,7 +940,11 @@ const styles = {
     cursor: "pointer",
     height: "fit-content"
   },
-  row: { display: "flex", justifyContent: "space-between", alignItems: "center" },
+  row: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center"
+  },
   cartItem: {
     display: "flex",
     justifyContent: "space-between",
@@ -778,8 +960,14 @@ const styles = {
     borderRadius: "7px",
     overflowWrap: "anywhere"
   },
-  restaurantItem: { padding: "12px 0", borderBottom: "1px solid #eee" },
-  idText: { fontSize: "11px", overflowWrap: "anywhere" },
+  restaurantItem: {
+    padding: "12px 0",
+    borderBottom: "1px solid #eee"
+  },
+  idText: {
+    fontSize: "11px",
+    overflowWrap: "anywhere"
+  },
   notice: {
     position: "fixed",
     bottom: "20px",
@@ -792,6 +980,7 @@ const styles = {
     display: "flex",
     gap: "15px",
     alignItems: "center",
-    maxWidth: "90%"
+    maxWidth: "90%",
+    zIndex: 10
   }
 };
