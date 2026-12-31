@@ -18,7 +18,22 @@ export default function App() {
   const [token, setToken] = useState(() =>
     normalizeToken(localStorage.getItem("twiggy_token"))
   );
-  const [tokenInput, setTokenInput] = useState("");
+  const [authMode, setAuthMode] = useState("login");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authForm, setAuthForm] = useState({
+    name: "",
+    email: "",
+    password: "",
+    city: "",
+    diet: "nonveg"
+  });
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("twiggy_user") || "null");
+    } catch {
+      return null;
+    }
+  });
   const [input, setInput] = useState("");
 
   const [messages, setMessages] = useState([
@@ -95,42 +110,81 @@ export default function App() {
     return data;
   }
 
-  function connectAccount() {
-    const value = normalizeToken(tokenInput);
+  async function submitAuth(event) {
+    event.preventDefault();
+    if (authLoading) return;
 
-    if (!value) {
-      setNotice("Please paste your API token.");
-      return;
+    setAuthLoading(true);
+    setNotice("");
+
+    try {
+      const isSignup = authMode === "signup";
+      const path = isSignup ? "/api/register" : "/api/login";
+      const payload = isSignup
+        ? {
+            name: authForm.name.trim(),
+            email: authForm.email.trim(),
+            password: authForm.password,
+            city: authForm.city.trim(),
+            diet: authForm.diet,
+            allergens: [],
+            default_budget: 500
+          }
+        : {
+            email: authForm.email.trim(),
+            password: authForm.password
+          };
+
+      const data = await apiRequest(path, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+
+      const newToken = normalizeToken(data?.access_token);
+      if (!newToken) {
+        throw new Error("The server did not return an access token.");
+      }
+
+      const user = data.user || {
+        email: authForm.email.trim(),
+        name: authForm.name.trim() || authForm.email.trim()
+      };
+
+      setToken(newToken);
+      setCurrentUser(user);
+      localStorage.setItem("twiggy_token", newToken);
+      localStorage.setItem("twiggy_user", JSON.stringify(user));
+      setAuthForm(previous => ({ ...previous, password: "" }));
+      setCart(null);
+      setConfirmation(null);
+      setNotice(isSignup ? "Your account was created successfully." : "Login successful.");
+      addMessage(
+        "assistant",
+        isSignup
+          ? `Welcome to Twiggy Genie, ${user.name || "new user"}! Your account is ready.`
+          : "Welcome back! You are now logged in."
+      );
+    } catch (error) {
+      setNotice(error.message || "Authentication failed.");
+    } finally {
+      setAuthLoading(false);
     }
-
-    setToken(value);
-    localStorage.setItem("twiggy_token", value);
-    setTokenInput("");
-    setCart(null);
-    setConfirmation(null);
-    setNotice("Token saved. Checking account connection...");
-    addMessage(
-      "assistant",
-      "Token saved. Checking your Twiggy account."
-    );
   }
 
   function disconnectAccount() {
     setToken("");
-    setTokenInput("");
+    setCurrentUser(null);
     localStorage.removeItem("twiggy_token");
+    localStorage.removeItem("twiggy_user");
     setCart(null);
     setConfirmation(null);
-    setNotice("Account disconnected.");
-    addMessage(
-      "assistant",
-      "Your account has been disconnected."
-    );
+    setNotice("You have been logged out.");
+    addMessage("assistant", "You have been logged out of your Twiggy account.");
   }
 
   async function refreshCart() {
     if (!token) {
-      setNotice("Connect your account first to view your cart.");
+      setNotice("Please log in or create an account to view your cart.");
       return;
     }
 
@@ -311,7 +365,7 @@ export default function App() {
     if (!token) {
       addMessage(
         "assistant",
-        "Please connect your Twiggy account first."
+        "Please log in or create a Twiggy account first."
       );
       return;
     }
@@ -353,7 +407,7 @@ export default function App() {
 
   async function previewOrder() {
     if (!token) {
-      setNotice("Connect your account first.");
+      setNotice("Please log in or create an account first.");
       return;
     }
 
@@ -483,7 +537,10 @@ export default function App() {
         lower.includes("place order") ||
         lower.includes("confirm order")
       ) {
-        await placeOrder();
+        addMessage(
+          "assistant",
+          "For your safety, please review the order preview and click the Confirm and Place Order button. Typing a message alone will not place an order."
+        );
       } else {
         addMessage(
           "assistant",
@@ -528,7 +585,9 @@ export default function App() {
         </div>
 
         <span style={styles.status}>
-          {token ? "● Account connected" : "○ Not connected"}
+          {token
+            ? `● Signed in${currentUser?.name ? ` as ${currentUser.name}` : ""}`
+            : "○ Not signed in"}
         </span>
       </header>
 
@@ -592,30 +651,117 @@ export default function App() {
 
         <aside style={styles.sidePanel}>
           <section style={styles.card}>
-            <h2>🔐 Connect Account</h2>
+            {!token ? (
+              <>
+                <h2>🔐 Welcome to Twiggy Genie</h2>
+                <p>Create an account or log in to manage your cart and orders.</p>
 
-            <input
-              style={styles.fullInput}
-              type="password"
-              value={tokenInput}
-              onChange={e => setTokenInput(e.target.value)}
-              placeholder="Paste your Twiggy API token"
-            />
+                <div style={styles.row}>
+                  <button
+                    type="button"
+                    style={authMode === "login" ? styles.primaryButton : styles.smallButton}
+                    onClick={() => setAuthMode("login")}
+                  >
+                    Login
+                  </button>
+                  <button
+                    type="button"
+                    style={authMode === "signup" ? styles.primaryButton : styles.smallButton}
+                    onClick={() => setAuthMode("signup")}
+                  >
+                    Sign Up
+                  </button>
+                </div>
 
-            <button
-              style={styles.primaryButton}
-              onClick={connectAccount}
-            >
-              Connect Token
-            </button>
+                <form onSubmit={submitAuth}>
+                  {authMode === "signup" && (
+                    <>
+                      <label htmlFor="signup-name">Full name</label>
+                      <input
+                        id="signup-name"
+                        style={styles.fullInput}
+                        type="text"
+                        autoComplete="name"
+                        minLength={2}
+                        maxLength={100}
+                        required
+                        value={authForm.name}
+                        onChange={e => setAuthForm(previous => ({ ...previous, name: e.target.value }))}
+                        placeholder="Enter your full name"
+                      />
+                      <label htmlFor="signup-city">City</label>
+                      <input
+                        id="signup-city"
+                        style={styles.fullInput}
+                        type="text"
+                        required
+                        value={authForm.city}
+                        onChange={e => setAuthForm(previous => ({ ...previous, city: e.target.value }))}
+                        placeholder="Enter your city"
+                      />
+                      <label htmlFor="signup-diet">Diet preference</label>
+                      <select
+                        id="signup-diet"
+                        style={styles.fullInput}
+                        value={authForm.diet}
+                        onChange={e => setAuthForm(previous => ({ ...previous, diet: e.target.value }))}
+                      >
+                        <option value="veg">Vegetarian</option>
+                        <option value="jain">Jain</option>
+                        <option value="eggetarian">Eggetarian</option>
+                        <option value="nonveg">Non-vegetarian</option>
+                      </select>
+                    </>
+                  )}
 
-            {token && (
-              <button
-                style={styles.secondaryButton}
-                onClick={disconnectAccount}
-              >
-                Disconnect
-              </button>
+                  <label htmlFor="auth-email">Email</label>
+                  <input
+                    id="auth-email"
+                    style={styles.fullInput}
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={authForm.email}
+                    onChange={e => setAuthForm(previous => ({ ...previous, email: e.target.value }))}
+                    placeholder="Enter your email"
+                  />
+
+                  <label htmlFor="auth-password">Password</label>
+                  <input
+                    id="auth-password"
+                    style={styles.fullInput}
+                    type="password"
+                    autoComplete={authMode === "signup" ? "new-password" : "current-password"}
+                    minLength={authMode === "signup" ? 8 : undefined}
+                    required
+                    value={authForm.password}
+                    onChange={e => setAuthForm(previous => ({ ...previous, password: e.target.value }))}
+                    placeholder={authMode === "signup" ? "At least 8 characters" : "Enter your password"}
+                  />
+
+                  <button
+                    type="submit"
+                    style={styles.primaryButton}
+                    disabled={authLoading}
+                  >
+                    {authLoading
+                      ? "Please wait..."
+                      : authMode === "signup" ? "Create Account" : "Login"}
+                  </button>
+                </form>
+              </>
+            ) : (
+              <>
+                <h2>👤 Your Account</h2>
+                <p>Signed in as <strong>{currentUser?.name || currentUser?.email || "Twiggy user"}</strong></p>
+                {currentUser?.email && <p>{currentUser.email}</p>}
+                <button
+                  style={styles.secondaryButton}
+                  onClick={disconnectAccount}
+                >
+                  Logout
+                </button>
+              </>
             )}
           </section>
 
@@ -632,7 +778,7 @@ export default function App() {
             </div>
 
             {!token ? (
-              <p>Connect your account to view your cart.</p>
+              <p>Log in or create an account to view your cart.</p>
             ) : cartItems.length === 0 ? (
               <p>Your cart is empty or has no items.</p>
             ) : (
